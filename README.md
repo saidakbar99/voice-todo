@@ -78,7 +78,7 @@ npm run dev
 
 ### Demo mode limits
 
-Demo visitors get recordings up to 20 s, typed commands up to 200 characters, and about 12 requests per 10 minutes per IP. Their lists are stored in a separate IndexedDB database in their own browser.
+Demo visitors get the same limits as the owner (recordings up to 60 s, typed commands up to 1000 characters), plus about 12 requests per 10 minutes per IP. Their lists are stored in a separate IndexedDB database in their own browser.
 
 ## Project structure
 

@@ -40,18 +40,15 @@ export interface Limits {
   maxItems: number;
 }
 
+const OWNER_LIMITS: Limits = {
+  maxAudioSeconds: 60,
+  maxAudioBytes: 5 * 1024 * 1024,
+  maxTextChars: 1000,
+  maxItems: 500,
+};
+
+// Демо пока с теми же лимитами, что и у владельца; частоту запросов ограничивает rateLimit.ts.
 export const LIMITS: Record<AppMode, Limits> = {
-  owner: {
-    maxAudioSeconds: 60,
-    maxAudioBytes: 5 * 1024 * 1024,
-    maxTextChars: 1000,
-    maxItems: 500,
-  },
-  // Демо для посетителей: короче и меньше, чтобы не съедать бесплатный лимит Groq.
-  demo: {
-    maxAudioSeconds: 20,
-    maxAudioBytes: 1024 * 1024,
-    maxTextChars: 200,
-    maxItems: 60,
-  },
+  owner: OWNER_LIMITS,
+  demo: OWNER_LIMITS,
 };
