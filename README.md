@@ -26,7 +26,7 @@ Press the mic and say whatever comes to mind: *"buy milk, two loaves of bread, a
 - **Undo** for the whole batch of changes from one command.
 - **Manual control as a fallback:** tap to check an item, swipe left to delete, or type a command instead of speaking.
 - **Installable PWA** (Android, Chrome) with offline viewing. Data lives on the device in IndexedDB.
-- **Russian and English** interface. It's built for Russian speech with occasional Uzbek words, and English works too.
+- **Russian and English** interface, picked from the browser's main language (Russian → Russian, anything else → English). It's built for Russian speech with occasional Uzbek words, and English works too.
 - **Runs entirely on free tiers:** Vercel Hobby and the Groq free API.
 
 ## How it works

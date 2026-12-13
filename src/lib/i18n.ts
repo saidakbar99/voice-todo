@@ -1,10 +1,10 @@
 import type { Lang, ListType } from './types';
 
-/** Русский — для русско- и узбекоязычных браузеров, остальным — английский. */
+/** По основному языку браузера: русский — русский интерфейс, любой другой — английский. */
 export function detectLang(): Lang {
   if (typeof navigator === 'undefined') return 'ru';
-  const langs = navigator.languages?.length ? navigator.languages : [navigator.language];
-  return langs.some((l) => /^(ru|uz|be|uk|kk)\b/i.test(l)) ? 'ru' : 'en';
+  const primary = navigator.languages?.[0] ?? navigator.language ?? '';
+  return /^ru\b/i.test(primary) ? 'ru' : 'en';
 }
 
 const ru = {
