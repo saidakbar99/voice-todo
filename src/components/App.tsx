@@ -30,8 +30,6 @@ interface Toast {
   undo?: UndoLog;
 }
 
-const TABS: ListType[] = ['todo', 'shopping'];
-
 function describe(c: Change, t: Dict): string {
   switch (c.kind) {
     case 'add':
@@ -190,7 +188,11 @@ export function App() {
     const value = text.trim();
     if (!value || busy) return;
     if (value.length > limits.maxTextChars) {
-      showToast({ kind: 'error', changes: [], message: t.tooLong(limits.maxTextChars) });
+      showToast({
+        kind: 'error',
+        changes: [],
+        message: t.tooLong(limits.maxTextChars),
+      });
       return;
     }
     setBusy(true);
@@ -239,7 +241,7 @@ export function App() {
 
   return (
     <div className="mx-auto flex h-dvh max-w-xl flex-col">
-      {/* Вкладки */}
+      {/* Заголовок текущего списка */}
       <header className="pt-safe shrink-0 border-b border-line bg-bg/95 backdrop-blur">
         {mode === 'demo' && (
           <div className="flex items-center gap-2 border-b border-line bg-accent/10 px-4 py-1.5 text-sm">
@@ -252,34 +254,12 @@ export function App() {
             </button>
           </div>
         )}
-        <nav className="flex gap-1 p-2" role="tablist">
-          {TABS.map((id) => {
-            const active = id === tab;
-            const count = openCount(id);
-            return (
-              <button
-                key={id}
-                role="tab"
-                aria-selected={active}
-                onClick={() => switchTab(id)}
-                className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[17px] font-medium transition-colors ${
-                  active ? 'bg-surface text-fg' : 'text-muted'
-                }`}
-              >
-                {t.tabs[id]}
-                {count > 0 && (
-                  <span
-                    className={`min-w-6 rounded-full px-1.5 text-sm leading-6 ${
-                      active ? 'bg-accent text-bg' : 'bg-surface text-muted'
-                    }`}
-                  >
-                    {count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        <h1 className="px-4 py-3 text-xl font-semibold">
+          {t.tabs[tab]}
+          {openCount(tab) > 0 && (
+            <span className="ml-2 font-normal text-muted">{openCount(tab)}</span>
+          )}
+        </h1>
       </header>
 
       {/* Список */}
@@ -317,9 +297,7 @@ export function App() {
             key={toast.key}
             role="status"
             className={`toast-in pointer-events-auto absolute inset-x-3 bottom-2 rounded-2xl border p-4 shadow-2xl ${
-              toast.kind === 'error'
-                ? 'border-red-900/60 bg-[#2a1416]'
-                : 'border-line bg-surface-2'
+              toast.kind === 'error' ? 'border-red-900/60 bg-[#2a1416]' : 'border-line bg-surface-2'
             }`}
           >
             <div className="flex items-start gap-3">
@@ -348,7 +326,13 @@ export function App() {
                   aria-label={t.close}
                   className="-mr-1 -mt-1 rounded-full p-1 text-muted"
                 >
-                  <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2}>
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="size-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
                     <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
                   </svg>
                 </button>
@@ -384,54 +368,79 @@ export function App() {
             aria-label={t.send}
             className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface text-accent disabled:text-muted disabled:opacity-50"
           >
-            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2.2}>
+            <svg
+              viewBox="0 0 24 24"
+              className="size-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.2}
+            >
               <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
         </form>
 
-        <div className="flex flex-col items-center pb-4 pt-3">
-          <div className="relative">
-            {recorder.recording && (
-              <>
-                <span className="mic-pulse absolute inset-0 rounded-full bg-red-500/40" />
-                <span className="mic-pulse mic-pulse-delay absolute inset-0 rounded-full bg-red-500/30" />
-              </>
-            )}
-            <button
-              onClick={onMic}
-              disabled={busy}
-              aria-label={recorder.recording ? t.micStop : t.micStart}
-              className={`relative flex size-20 items-center justify-center rounded-full shadow-lg transition-transform active:scale-95 disabled:opacity-80 ${
-                recorder.recording ? 'bg-red-500 text-white' : 'bg-accent text-bg'
-              }`}
-            >
-              {busy ? (
-                <span className="size-8 animate-spin rounded-full border-[3px] border-current border-t-transparent" />
-              ) : recorder.recording ? (
-                <span className="size-7 rounded-md bg-white" />
-              ) : (
-                <svg viewBox="0 0 24 24" className="size-9" fill="currentColor">
-                  <path d="M12 14.5a3.5 3.5 0 0 0 3.5-3.5V5.5a3.5 3.5 0 1 0-7 0V11a3.5 3.5 0 0 0 3.5 3.5Z" />
-                  <path
-                    d="M18.5 11a6.5 6.5 0 0 1-13 0M12 17.5V21M8.5 21h7"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                    strokeLinecap="round"
-                  />
-                </svg>
+        <nav
+          className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 px-3 pb-3 pt-3"
+          role="tablist"
+        >
+          <TabButton
+            id="todo"
+            active={tab === 'todo'}
+            count={openCount('todo')}
+            label={t.tabs.todo}
+            onSelect={switchTab}
+          />
+          <div className="flex flex-col items-center">
+            <div className="relative">
+              {recorder.recording && (
+                <>
+                  <span className="mic-pulse absolute inset-0 rounded-full bg-red-500/40" />
+                  <span className="mic-pulse mic-pulse-delay absolute inset-0 rounded-full bg-red-500/30" />
+                </>
               )}
-            </button>
+              <button
+                onClick={onMic}
+                disabled={busy}
+                aria-label={recorder.recording ? t.micStop : t.micStart}
+                className={`relative flex size-20 items-center justify-center rounded-full shadow-lg transition-transform active:scale-95 disabled:opacity-80 ${
+                  recorder.recording ? 'bg-red-500 text-white' : 'bg-accent text-bg'
+                }`}
+              >
+                {busy ? (
+                  <span className="size-8 animate-spin rounded-full border-[3px] border-current border-t-transparent" />
+                ) : recorder.recording ? (
+                  <span className="size-7 rounded-md bg-white" />
+                ) : (
+                  <svg viewBox="0 0 24 24" className="size-9" fill="currentColor">
+                    <path d="M12 14.5a3.5 3.5 0 0 0 3.5-3.5V5.5a3.5 3.5 0 1 0-7 0V11a3.5 3.5 0 0 0 3.5 3.5Z" />
+                    <path
+                      d="M18.5 11a6.5 6.5 0 0 1-13 0M12 17.5V21M8.5 21h7"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                )}
+              </button>
+            </div>
+            <p className="mt-1.5 h-5 whitespace-nowrap text-xs tabular-nums text-muted">
+              {busy
+                ? t.processing
+                : recorder.recording
+                  ? `${fmtTime(recorder.elapsed)} / ${fmtTime(limits.maxAudioSeconds)}`
+                  : t.micHint}
+            </p>
           </div>
-          <p className="mt-2 h-5 text-sm tabular-nums text-muted">
-            {busy
-              ? t.processing
-              : recorder.recording
-                ? `${fmtTime(recorder.elapsed)} / ${fmtTime(limits.maxAudioSeconds)}`
-                : t.micHint}
-          </p>
-        </div>
+          <TabButton
+            id="shopping"
+            active={tab === 'shopping'}
+            count={openCount('shopping')}
+            label={t.tabs.shopping}
+            onSelect={switchTab}
+          />
+        </nav>
       </footer>
     </div>
   );
@@ -442,10 +451,7 @@ function Skeleton() {
   return (
     <div className="mx-auto flex h-dvh max-w-xl flex-col" aria-hidden>
       <header className="pt-safe shrink-0 border-b border-line">
-        <div className="flex gap-1 p-2">
-          <div className="h-12 flex-1 rounded-xl" />
-          <div className="h-12 flex-1 rounded-xl bg-surface" />
-        </div>
+        <div className="h-[52px]" />
       </header>
       <main className="min-h-0 flex-1" />
       <footer className="pb-safe shrink-0 border-t border-line">
@@ -453,11 +459,68 @@ function Skeleton() {
           <div className="h-11 flex-1 rounded-xl border border-line bg-surface" />
           <div className="size-11 rounded-xl bg-surface" />
         </div>
-        <div className="flex flex-col items-center pb-4 pt-3">
-          <div className="size-20 rounded-full bg-accent" />
-          <div className="mt-2 h-5" />
+        <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 px-3 pb-3 pt-3">
+          <div className="h-[68px] rounded-2xl" />
+          <div className="flex flex-col items-center">
+            <div className="size-20 rounded-full bg-accent" />
+            <div className="mt-1.5 h-5" />
+          </div>
+          <div className="h-[68px] rounded-2xl" />
         </div>
       </footer>
     </div>
+  );
+}
+
+const TAB_ICONS: Record<ListType, React.ReactNode> = {
+  todo: <path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />,
+  shopping: (
+    <path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 8H6.2M9 20.5h.01M17 20.5h.01" />
+  ),
+};
+
+interface TabButtonProps {
+  id: ListType;
+  active: boolean;
+  count: number;
+  label: string;
+  onSelect: (id: ListType) => void;
+}
+
+/** Вкладка в нижней панели — под большим пальцем. */
+function TabButton({ id, active, count, label, onSelect }: TabButtonProps) {
+  return (
+    <button
+      role="tab"
+      aria-selected={active}
+      onClick={() => onSelect(id)}
+      className={`flex h-[68px] flex-col items-center justify-center gap-1 rounded-2xl transition-colors ${
+        active ? 'bg-surface text-fg' : 'text-muted active:bg-surface/60'
+      }`}
+    >
+      <span className="relative">
+        <svg
+          viewBox="0 0 24 24"
+          className={`size-6 ${active ? 'text-accent' : ''}`}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          {TAB_ICONS[id]}
+        </svg>
+        {count > 0 && (
+          <span
+            className={`absolute -right-3.5 -top-2 min-w-5 rounded-full px-1 text-center text-xs font-semibold leading-5 ${
+              active ? 'bg-accent text-bg' : 'bg-line-strong text-fg'
+            }`}
+          >
+            {count}
+          </span>
+        )}
+      </span>
+      <span className="text-sm font-medium">{label}</span>
+    </button>
   );
 }
