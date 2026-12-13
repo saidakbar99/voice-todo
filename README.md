@@ -4,7 +4,7 @@
 
 [Русская версия](README.ru.md)
 
-Press the mic and say whatever comes to mind: *"buy milk, two loaves of bread, and I need to call the bank"*. The app transcribes your speech, works out what you meant, and updates the lists itself: milk and bread go to **Shopping**, "Call the bank" goes to **To-do**. Later you say *"got the milk"* or *"the first one is done"* and the right items get checked off.
+Open the **Shopping** tab, press the mic and say whatever comes to mind: *"milk, two loaves of bread, and some eggs"*. The app transcribes your speech, works out what you meant, and adds **Milk**, **Bread** (*2 loaves*) and **Eggs** as separate items. Later you say *"got the milk"* or *"the first one is done"* and the right items get checked off.
 
 **▶ Live demo:** https://voice-todo-dbls.vercel.app/?demo. No sign-up; your lists stay in your browser.
 
@@ -19,7 +19,7 @@ Press the mic and say whatever comes to mind: *"buy milk, two loaves of bread, a
 ## Features
 
 - **Free-form voice commands.** Several things in one sentence get split into separate items, and filler words are dropped.
-- **Picks the right list on its own.** Things to buy go to Shopping, everything else to To-do.
+- **New items go to the tab you're on.** On To-do, "buy milk" becomes the task *Buy milk*; on Shopping, it becomes *Milk*. Existing items in either list can still be checked off or removed by voice.
 - **Understands references to existing items:** "got the milk", "bread's done", "the second one is done", "remove the eggs", "clear bought items". Grammatical cases and synonyms are matched loosely.
 - **Quantities and details go into a note:** "milk, 2 liters" becomes **Milk** with the note *2 liters*.
 - **No duplicates, no guessing.** If the app isn't sure what you meant, it says so instead of making up a change.
