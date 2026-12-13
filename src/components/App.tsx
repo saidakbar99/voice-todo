@@ -2,9 +2,19 @@
 
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, clearSecret, getSecret, sendText, sendVoice } from '@/lib/api';
-import { applyActions, db, revert, sortItems, type UndoLog } from '@/lib/db';
-import type { Action, Item, ListType, ParseResponse } from '@/lib/types';
+import { ApiError, sendText, sendVoice } from '@/lib/api';
+import {
+  applyActions,
+  db,
+  revert,
+  seedIfEmpty,
+  sortItems,
+  type Change,
+  type UndoLog,
+} from '@/lib/db';
+import { detectLang, dicts, type Dict } from '@/lib/i18n';
+import { clearSecret, enterDemo, exitDemo, getMode } from '@/lib/session';
+import type { Action, AppMode, Item, Lang, ListType, ParseResponse } from '@/lib/types';
 import { LIMITS } from '@/lib/types';
 import { useRecorder, type Recording } from '@/lib/useRecorder';
 import { ItemRow } from './ItemRow';
@@ -14,20 +24,37 @@ interface Toast {
   key: number;
   kind: 'info' | 'error';
   transcript?: string;
-  changes: string[];
+  changes: Change[];
   message?: string;
   undo?: UndoLog;
 }
 
-const TABS: { id: ListType; label: string; empty: string }[] = [
-  { id: 'todo', label: 'Дела', empty: 'Дел нет. Скажите, например: «надо позвонить в банк»' },
-  { id: 'shopping', label: 'Покупки', empty: 'Список пуст. Скажите: «купить молоко и хлеб»' },
-];
+const TABS: ListType[] = ['todo', 'shopping'];
+
+function describe(c: Change, t: Dict): string {
+  switch (c.kind) {
+    case 'add':
+      return `+ ${c.label} ${c.list === 'shopping' ? t.toShopping : t.toTodo}`;
+    case 'complete':
+      return `✓ ${c.label}`;
+    case 'uncomplete':
+      return `↺ ${c.label}`;
+    case 'delete':
+      return `✕ ${c.label}`;
+    case 'edit':
+      return `✎ ${c.label}`;
+    case 'clear':
+      return `🗑 ${t.cleared(c.list, c.count)}`;
+  }
+}
 
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export function App() {
-  const [authed, setAuthed] = useState<boolean | null>(null);
+  // undefined — ещё не прочитали localStorage, null — нужен вход.
+  const [mode, setMode] = useState<AppMode | null | undefined>(undefined);
+  const [lang, setLang] = useState<Lang>('ru');
+  const t = dicts[lang];
   const [tab, setTab] = useState<ListType>('shopping');
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState('');
@@ -37,12 +64,28 @@ export function App() {
   const items = useLiveQuery(() => db.items.toArray(), []);
 
   useEffect(() => {
-    // localStorage доступен только в браузере, поэтому читаем после монтирования.
+    // Ссылка вида /?demo сразу открывает демо.
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('demo') && getMode() !== 'owner' && getMode() !== 'demo') {
+      enterDemo();
+      return;
+    }
+    const detected = detectLang();
+    document.documentElement.lang = detected;
+    document.title = dicts[detected].appName;
+    // localStorage и язык браузера доступны только после монтирования.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAuthed(Boolean(getSecret()));
+    setLang(detected);
+    const m = getMode();
+    setMode(m);
+    if (m === 'demo') seedIfEmpty(dicts[detected].demoSeed);
+    if (params.has('demo')) window.history.replaceState(null, '', '/');
     const saved = localStorage.getItem('active-tab');
     if (saved === 'todo' || saved === 'shopping') setTab(saved);
   }, []);
+
+  const limits = LIMITS[mode ?? 'owner'];
+  const ctx = { lang, t };
 
   const switchTab = (t: ListType) => {
     setTab(t);
@@ -59,16 +102,16 @@ export function App() {
     (err: unknown) => {
       if (err instanceof ApiError && err.status === 401) {
         clearSecret();
-        setAuthed(false);
+        setMode(null);
         return;
       }
       showToast({
         kind: 'error',
         changes: [],
-        message: err instanceof Error ? err.message : 'Что-то пошло не так',
+        message: err instanceof Error ? err.message : t.genericError,
       });
     },
-    [showToast],
+    [showToast, t],
   );
 
   /** Применяет ответ сервера и показывает тост с кнопкой «Отменить». */
@@ -79,11 +122,11 @@ export function App() {
         kind: 'info',
         transcript: res.transcript,
         changes,
-        message: res.message ?? (changes.length ? undefined : 'Ничего не изменилось'),
+        message: res.message ?? (changes.length ? undefined : t.nothingChanged),
         undo: changes.length ? undo : undefined,
       });
     },
-    [showToast],
+    [showToast, t],
   );
 
   /** Локальное действие (тап, свайп, «Очистить») с возможностью отмены. */
@@ -98,26 +141,27 @@ export function App() {
   const submitRecording = useCallback(
     async (rec: Recording) => {
       if (rec.duration < 0.6) {
-        showToast({ kind: 'error', changes: [], message: 'Слишком короткая запись' });
+        showToast({ kind: 'error', changes: [], message: t.tooShort });
         return;
       }
-      if (rec.blob.size > LIMITS.maxAudioBytes) {
-        showToast({ kind: 'error', changes: [], message: 'Запись больше 5 МБ' });
+      if (rec.blob.size > limits.maxAudioBytes) {
+        const mb = Math.round(limits.maxAudioBytes / 1024 / 1024);
+        showToast({ kind: 'error', changes: [], message: t.tooBig(mb) });
         return;
       }
       setBusy(true);
       try {
-        await handleResult(await sendVoice(rec.blob, rec.duration, tab));
+        await handleResult(await sendVoice(rec.blob, rec.duration, tab, { lang, t }));
       } catch (err) {
         showError(err);
       } finally {
         setBusy(false);
       }
     },
-    [tab, handleResult, showError, showToast],
+    [tab, handleResult, showError, showToast, limits, lang, t],
   );
 
-  const recorder = useRecorder(submitRecording);
+  const recorder = useRecorder(limits.maxAudioSeconds, submitRecording);
 
   const onMic = async () => {
     if (busy) return;
@@ -134,7 +178,7 @@ export function App() {
       showToast({
         kind: 'error',
         changes: [],
-        message: denied ? 'Нет доступа к микрофону — разрешите его в настройках браузера' : 'Не удалось включить микрофон',
+        message: denied ? t.micDenied : t.micFailed,
       });
     }
   };
@@ -143,20 +187,20 @@ export function App() {
     e.preventDefault();
     const value = text.trim();
     if (!value || busy) return;
-    if (value.length > LIMITS.maxTextChars) {
-      showToast({ kind: 'error', changes: [], message: `Не больше ${LIMITS.maxTextChars} символов` });
+    if (value.length > limits.maxTextChars) {
+      showToast({ kind: 'error', changes: [], message: t.tooLong(limits.maxTextChars) });
       return;
     }
     setBusy(true);
     try {
-      await handleResult(await sendText(value, tab));
+      await handleResult(await sendText(value, tab, ctx));
       setText('');
     } catch (err) {
       if (err instanceof ApiError && err.status === 0) {
         // Нет сети: добавляем как есть в активный список, чтобы ничего не потерять.
         await runLocal([{ type: 'add', list: tab, text: value.slice(0, 120) }], true);
         setText('');
-        showToast({ kind: 'error', changes: [], message: 'Нет сети — добавил текст как есть' });
+        showToast({ kind: 'error', changes: [], message: t.offlineAdded });
       } else {
         showError(err);
       }
@@ -172,34 +216,44 @@ export function App() {
     setToast(null);
   };
 
-  if (authed === null) return <div className="min-h-dvh" />;
-  if (!authed) return <SecretGate onDone={() => setAuthed(true)} />;
+  if (mode === undefined) return <div className="min-h-dvh" />;
+  if (mode === null) return <SecretGate lang={lang} t={t} onDone={() => setMode('owner')} />;
 
   const all = items ?? [];
   const visible = sortItems(all.filter((i) => i.list === tab));
   const openCount = (l: ListType) => all.filter((i) => i.list === l && !i.done).length;
   const hasDone = visible.some((i) => i.done);
-  const current = TABS.find((t) => t.id === tab)!;
 
   return (
     <div className="mx-auto flex h-dvh max-w-xl flex-col">
       {/* Вкладки */}
       <header className="pt-safe shrink-0 border-b border-line bg-bg/95 backdrop-blur">
+        {mode === 'demo' && (
+          <div className="flex items-center gap-2 border-b border-line bg-accent/10 px-4 py-1.5 text-sm">
+            <span className="rounded-md bg-accent px-1.5 py-0.5 text-xs font-semibold text-bg">
+              {t.demo.banner}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-muted">{t.demo.bannerHint}</span>
+            <button onClick={exitDemo} className="font-medium text-accent">
+              {t.demo.exit}
+            </button>
+          </div>
+        )}
         <nav className="flex gap-1 p-2" role="tablist">
-          {TABS.map((t) => {
-            const active = t.id === tab;
-            const count = openCount(t.id);
+          {TABS.map((id) => {
+            const active = id === tab;
+            const count = openCount(id);
             return (
               <button
-                key={t.id}
+                key={id}
                 role="tab"
                 aria-selected={active}
-                onClick={() => switchTab(t.id)}
+                onClick={() => switchTab(id)}
                 className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[17px] font-medium transition-colors ${
                   active ? 'bg-surface text-fg' : 'text-muted'
                 }`}
               >
-                {t.label}
+                {t.tabs[id]}
                 {count > 0 && (
                   <span
                     className={`min-w-6 rounded-full px-1.5 text-sm leading-6 ${
@@ -218,7 +272,7 @@ export function App() {
       {/* Список */}
       <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4 pt-3">
         {items && visible.length === 0 && (
-          <p className="mt-16 px-8 text-center text-muted">{current.empty}</p>
+          <p className="mt-16 px-8 text-center text-muted">{t.empty[tab]}</p>
         )}
         <ul className="space-y-2">
           {visible.map((it) => (
@@ -229,6 +283,7 @@ export function App() {
                 runLocal([{ type: i.done ? 'uncomplete' : 'complete', id: i.id }], true)
               }
               onDelete={(i: Item) => runLocal([{ type: 'delete', id: i.id }])}
+              deleteLabel={t.deleteLabel}
             />
           ))}
         </ul>
@@ -237,7 +292,7 @@ export function App() {
             onClick={() => runLocal([{ type: 'clear_done', list: 'shopping' }])}
             className="mx-auto mt-5 block rounded-full border border-line px-5 py-2.5 text-sm text-muted active:bg-surface"
           >
-            Очистить купленное
+            {t.clearBought}
           </button>
         )}
       </main>
@@ -263,7 +318,7 @@ export function App() {
                   <ul className="space-y-0.5">
                     {toast.changes.map((c, i) => (
                       <li key={i} className="break-words">
-                        {c}
+                        {describe(c, t)}
                       </li>
                     ))}
                   </ul>
@@ -277,7 +332,7 @@ export function App() {
               <div className="flex shrink-0 flex-col items-end gap-2">
                 <button
                   onClick={() => setToast(null)}
-                  aria-label="Закрыть"
+                  aria-label={t.close}
                   className="-mr-1 -mt-1 rounded-full p-1 text-muted"
                 >
                   <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2}>
@@ -289,7 +344,7 @@ export function App() {
                     onClick={onUndo}
                     className="rounded-lg bg-accent/15 px-3 py-1.5 text-sm font-medium text-accent"
                   >
-                    Отменить
+                    {t.undo}
                   </button>
                 )}
               </div>
@@ -304,16 +359,16 @@ export function App() {
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            maxLength={LIMITS.maxTextChars}
+            maxLength={limits.maxTextChars}
             disabled={busy || recorder.recording}
             enterKeyHint="send"
-            placeholder="Или напишите: «молоко купил»"
+            placeholder={t.inputPlaceholder}
             className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base outline-none placeholder:text-muted/70 focus:border-accent disabled:opacity-50"
           />
           <button
             type="submit"
             disabled={!text.trim() || busy || recorder.recording}
-            aria-label="Отправить"
+            aria-label={t.send}
             className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface text-accent disabled:text-muted disabled:opacity-50"
           >
             <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2.2}>
@@ -333,7 +388,7 @@ export function App() {
             <button
               onClick={onMic}
               disabled={busy}
-              aria-label={recorder.recording ? 'Остановить запись' : 'Начать запись'}
+              aria-label={recorder.recording ? t.micStop : t.micStart}
               className={`relative flex size-20 items-center justify-center rounded-full shadow-lg transition-transform active:scale-95 disabled:opacity-80 ${
                 recorder.recording ? 'bg-red-500 text-white' : 'bg-accent text-bg'
               }`}
@@ -358,10 +413,10 @@ export function App() {
           </div>
           <p className="mt-2 h-5 text-sm tabular-nums text-muted">
             {busy
-              ? 'Обрабатываю…'
+              ? t.processing
               : recorder.recording
-                ? `${fmtTime(recorder.elapsed)} / ${fmtTime(LIMITS.maxAudioSeconds)}`
-                : 'Нажмите и говорите'}
+                ? `${fmtTime(recorder.elapsed)} / ${fmtTime(limits.maxAudioSeconds)}`
+                : t.micHint}
           </p>
         </div>
       </footer>

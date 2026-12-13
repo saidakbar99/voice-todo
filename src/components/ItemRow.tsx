@@ -9,10 +9,11 @@ interface Props {
   item: Item;
   onToggle: (item: Item) => void;
   onDelete: (item: Item) => void;
+  deleteLabel: string;
 }
 
 /** Пункт списка: тап — переключить галочку, свайп влево — удалить. */
-export function ItemRow({ item, onToggle, onDelete }: Props) {
+export function ItemRow({ item, onToggle, onDelete, deleteLabel }: Props) {
   const [dx, setDx] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -78,7 +79,7 @@ export function ItemRow({ item, onToggle, onDelete }: Props) {
         }`}
         aria-hidden
       >
-        Удалить
+        {deleteLabel}
       </div>
       <div
         role="checkbox"

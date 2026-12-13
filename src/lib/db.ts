@@ -1,7 +1,9 @@
 import Dexie, { type EntityTable } from 'dexie';
+import { isDemo } from './session';
 import type { Action, Item, ItemSnapshot, ListType } from './types';
 
-export const db = new Dexie('voice-todo') as Dexie & {
+// Демо хранится в отдельной базе, чтобы не смешиваться с личными списками.
+export const db = new Dexie(isDemo() ? 'voice-todo-demo' : 'voice-todo') as Dexie & {
   items: EntityTable<Item, 'id'>;
 };
 
@@ -36,15 +38,20 @@ export async function snapshot(): Promise<ItemSnapshot[]> {
 /** Состояние пунктов до изменения: null — пункта не было (его создали). */
 export type UndoLog = Map<string, Item | null>;
 
+export type Change =
+  | { kind: 'add'; label: string; list: ListType }
+  | { kind: 'complete' | 'uncomplete' | 'delete' | 'edit'; label: string }
+  | { kind: 'clear'; list: ListType; count: number };
+
 export interface ApplyResult {
   undo: UndoLog;
-  changes: string[];
+  changes: Change[];
 }
 
 /** Применяет пакет действий атомарно и возвращает журнал для отката. */
 export async function applyActions(actions: Action[]): Promise<ApplyResult> {
   const undo: UndoLog = new Map();
-  const changes: string[] = [];
+  const changes: Change[] = [];
 
   await db.transaction('rw', db.items, async () => {
     const remember = async (id: string) => {
@@ -68,7 +75,7 @@ export async function applyActions(actions: Action[]): Promise<ApplyResult> {
           };
           undo.set(item.id, null);
           await db.items.add(item);
-          changes.push(`+ ${label(item)}${a.list === 'shopping' ? ' → покупки' : ' → дела'}`);
+          changes.push({ kind: 'add', label: label(item), list: a.list });
           break;
         }
         case 'complete':
@@ -78,7 +85,7 @@ export async function applyActions(actions: Action[]): Promise<ApplyResult> {
           await remember(it.id);
           const done = a.type === 'complete';
           await db.items.update(it.id, { done, doneAt: done ? t++ : undefined });
-          changes.push(`${done ? '✓' : '↺'} ${label(it)}`);
+          changes.push({ kind: a.type, label: label(it) });
           break;
         }
         case 'delete': {
@@ -86,7 +93,7 @@ export async function applyActions(actions: Action[]): Promise<ApplyResult> {
           if (!it) break;
           await remember(it.id);
           await db.items.delete(it.id);
-          changes.push(`✕ ${label(it)}`);
+          changes.push({ kind: 'delete', label: label(it) });
           break;
         }
         case 'edit': {
@@ -97,7 +104,7 @@ export async function applyActions(actions: Action[]): Promise<ApplyResult> {
           if (a.text) patch.text = a.text;
           if (a.note) patch.note = a.note;
           await db.items.update(it.id, patch);
-          changes.push(`✎ ${label({ ...it, ...patch })}`);
+          changes.push({ kind: 'edit', label: label({ ...it, ...patch }) });
           break;
         }
         case 'clear_done': {
@@ -109,9 +116,7 @@ export async function applyActions(actions: Action[]): Promise<ApplyResult> {
             await db.items.delete(it.id);
           }
           if (done.length) {
-            changes.push(
-              `🗑 Очищено ${a.list === 'shopping' ? 'купленное' : 'выполненное'}: ${done.length}`,
-            );
+            changes.push({ kind: 'clear', list: a.list, count: done.length });
           }
           break;
         }
@@ -130,4 +135,20 @@ export async function revert(undo: UndoLog): Promise<void> {
       else await db.items.delete(id);
     }
   });
+}
+
+/** Примеры пунктов для первого входа в демо. */
+export async function seedIfEmpty(seed: { list: ListType; text: string; note?: string }[]) {
+  if ((await db.items.count()) > 0) return;
+  const now = Date.now();
+  await db.items.bulkAdd(
+    seed.map((s, i) => ({
+      id: crypto.randomUUID(),
+      list: s.list,
+      text: s.text,
+      note: s.note,
+      done: false,
+      createdAt: now + i,
+    })),
+  );
 }

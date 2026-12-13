@@ -1,11 +1,12 @@
 import 'server-only';
-import type { Action, ItemSnapshot, ListType } from '@/lib/types';
+import type { Action, AppMode, ItemSnapshot, Lang, ListType } from '@/lib/types';
 import { chatJson } from './groq';
 
 const SYSTEM_PROMPT = `Ты разбираешь голосовые и текстовые команды для личного приложения с двумя списками:
 - "todo" — «Дела»,
 - "shopping" — «Покупки».
-Пользователь говорит по-русски, иногда вставляет узбекские слова (например, non — хлеб, sut — молоко, tuxum — яйца, go'sht — мясо). Текст получен из распознавания речи и может содержать ошибки — восстанавливай смысл.
+Пользователь обычно говорит по-русски, иногда вставляет узбекские слова (например, non — хлеб, sut — молоко, tuxum — яйца, go'sht — мясо). Может говорить и по-английски. Текст получен из распознавания речи и может содержать ошибки — восстанавливай смысл.
+Новые пункты пиши на языке интерфейса (указан в запросе), узбекские слова переводи. Если весь запрос на другом языке — пиши на языке запроса.
 
 Тебе дают текущие пункты обоих списков с короткими id (t1, t2… для дел, s1, s2… для покупок; номер = позиция пункта в списке на экране, сначала незавершённые) и активную вкладку.
 
@@ -20,14 +21,14 @@ const SYSTEM_PROMPT = `Ты разбираешь голосовые и текс�
 - clear_done — удалить все выполненные пункты списка: list.
 
 Правила:
-1. Разбивай свободную речь на отдельные короткие пункты. Выкидывай слова-паразиты («короче», «типа», «ну», «это самое», «надо», «нужно», «ещё»). Пункт пиши с заглавной буквы, без точки в конце, в начальной форме: «купить молоко» → «Молоко»; «надо позвонить в банк» → «Позвонить в банк».
-2. Сам определяй список: купить/взять/закончилось что-то из продуктов или товаров → shopping, остальное → todo. Если непонятно — бери активную вкладку.
+1. Разбивай свободную речь на отдельные короткие пункты. Выкидывай слова-паразиты («короче», «типа», «ну», «это самое», «надо», «нужно», «ещё», "like", "um", "I need to"). Пункт пиши с заглавной буквы, без точки в конце, в начальной форме: «купить молоко» → «Молоко»; «надо позвонить в банк» → «Позвонить в банк».
+2. Сам определяй список: купить/взять/закончилось/buy/get что-то из продуктов или товаров → shopping, остальное → todo. Если непонятно — бери активную вкладку.
 3. Для покупок в text — только товар. Количество и уточнения клади в note: «молоко, 2 литра» → text «Молоко», note «2 литра»; «два батона хлеба» → text «Хлеб», note «2 батона»; «обезжиренный кефир» → text «Кефир», note «обезжиренный». Для дел note обычно пустой.
 4. «Купил X», «X взял», «сделал Y», «Y готово», «первое сделал», «второй пункт готов» → complete по id существующего пункта. Сопоставляй нечётко: падежи, уменьшительные формы, синонимы, номер по порядку (номер считай в активной вкладке, если список не назван).
 5. «Удали X», «X не надо», «вычеркни X» → delete. «Верни X», «X не купил», «X не сделал» → uncomplete.
 6. «Очисти купленное», «убери выполненное» → clear_done.
 7. Не создавай дубль, если такой незавершённый пункт уже есть в списке. Если пункт есть, но выполнен, и его снова нужно купить/сделать — uncomplete.
-8. Если не уверен, к какому пункту относится фраза, или фраза бессмысленная — ничего не выдумывай: не возвращай действие, а напиши короткое пояснение по-русски в message. Иначе message — пустая строка.
+8. Если не уверен, к какому пункту относится фраза, или фраза бессмысленная — ничего не выдумывай: не возвращай действие, а напиши короткое пояснение в message на языке интерфейса. Иначе message — пустая строка.
 9. Отвечай только JSON по схеме.`;
 
 const SCHEMA = {
@@ -70,7 +71,8 @@ interface RawResult {
   message?: string;
 }
 
-const LIST_LABEL: Record<ListType, string> = { todo: 'Дела', shopping: 'Покупки' };
+const LIST_LABEL: Record<ListType, string> = { todo: 'Дела / To-do', shopping: 'Покупки / Shopping' };
+const LANG_LABEL: Record<Lang, string> = { ru: 'русский', en: 'английский (English)' };
 
 /** Порядок как на экране: сначала незавершённые, потом выполненные (клиент присылает в этом порядке). */
 function buildAliases(items: ItemSnapshot[]) {
@@ -98,15 +100,17 @@ const norm = (s: string) =>
 const clean = (s: string | undefined, max = 120) =>
   (s ?? '').replace(/\s+/g, ' ').trim().replace(/[.。]+$/, '').slice(0, max);
 
-const capitalize = (s: string) => (s ? s[0].toLocaleUpperCase('ru') + s.slice(1) : s);
+const capitalize = (s: string) => (s ? s[0].toLocaleUpperCase() + s.slice(1) : s);
 
 export async function parseCommand(
   utterance: string,
   items: ItemSnapshot[],
   activeList: ListType,
+  { mode, lang }: { mode: AppMode; lang: Lang },
 ): Promise<{ actions: Action[]; message?: string }> {
   const { aliasToId, lines } = buildAliases(items);
   const user = [
+    `Язык интерфейса: ${LANG_LABEL[lang]}.`,
     `Активная вкладка: ${activeList} («${LIST_LABEL[activeList]}»).`,
     '',
     'Дела (todo):',
@@ -119,13 +123,14 @@ export async function parseCommand(
   ].join('\n');
 
   const raw = await chatJson<RawResult>({
+    mode,
     system: SYSTEM_PROMPT,
     user,
     schemaName: 'list_actions',
     schema: SCHEMA,
   });
 
-  return normalizeActions(raw, items, aliasToId, activeList);
+  return normalizeActions(raw, items, aliasToId, activeList, lang);
 }
 
 function normalizeActions(
@@ -133,7 +138,9 @@ function normalizeActions(
   items: ItemSnapshot[],
   aliasToId: Map<string, string>,
   activeList: ListType,
+  lang: Lang,
 ): { actions: Action[]; message?: string } {
+  const notFound = lang === 'en' ? 'Could not find the item you meant' : 'Не нашёл пункт, о котором речь';
   const byId = new Map(items.map((i) => [i.id, i]));
   const actions: Action[] = [];
   const notes: string[] = [];
@@ -166,7 +173,7 @@ function normalizeActions(
       case 'delete': {
         const id = resolve(a.id);
         if (!id) {
-          notes.push('Не нашёл пункт, о котором речь');
+          notes.push(notFound);
           break;
         }
         if (touched.has(`${a.type}:${id}`)) break;
@@ -180,7 +187,7 @@ function normalizeActions(
       case 'edit': {
         const id = resolve(a.id);
         if (!id) {
-          notes.push('Не нашёл пункт, о котором речь');
+          notes.push(notFound);
           break;
         }
         const text = capitalize(clean(a.text));

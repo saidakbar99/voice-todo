@@ -1,12 +1,7 @@
 import { snapshot } from './db';
-import type { ListType, ParseResponse } from './types';
-
-const SECRET_KEY = 'app-secret';
-
-export const getSecret = () =>
-  typeof window === 'undefined' ? null : localStorage.getItem(SECRET_KEY);
-export const setSecret = (s: string) => localStorage.setItem(SECRET_KEY, s);
-export const clearSecret = () => localStorage.removeItem(SECRET_KEY);
+import type { Dict } from './i18n';
+import { getSecret, isDemo } from './session';
+import type { Lang, ListType, ParseResponse } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -17,15 +12,26 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit, secret = getSecret()): Promise<T> {
+interface Ctx {
+  lang: Lang;
+  t: Dict;
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit,
+  { lang, t }: Ctx,
+  secret = getSecret(),
+): Promise<T> {
+  const headers: Record<string, string> = { 'x-lang': lang };
+  if (secret) headers['x-app-secret'] = secret;
+  else if (isDemo()) headers['x-app-mode'] = 'demo';
+
   let res: Response;
   try {
-    res = await fetch(path, {
-      ...init,
-      headers: { ...init.headers, 'x-app-secret': secret ?? '' },
-    });
+    res = await fetch(path, { ...init, headers: { ...init.headers, ...headers } });
   } catch {
-    throw new ApiError(0, 'Нет соединения с сервером');
+    throw new ApiError(0, t.noConnection);
   }
   let data: unknown = null;
   try {
@@ -34,20 +40,31 @@ async function request<T>(path: string, init: RequestInit, secret = getSecret())
   if (!res.ok) {
     const msg =
       (data as { error?: string } | null)?.error ??
-      (res.status === 429 ? 'Лимит, попробуйте через минуту' : `Ошибка сервера (${res.status})`);
+      (res.status === 429 ? t.rateLimit : t.serverError(res.status));
     throw new ApiError(res.status, msg);
   }
   return data as T;
 }
 
-export async function checkSecretRemote(secret: string): Promise<void> {
-  await request('/api/auth', { method: 'POST' }, secret);
+export async function checkSecretRemote(secret: string, ctx: Ctx): Promise<void> {
+  await request('/api/auth', { method: 'POST' }, ctx, secret);
+}
+
+export async function fetchDemoEnabled(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/auth', { cache: 'no-store' });
+    const data = (await res.json()) as { demo?: boolean };
+    return Boolean(data.demo);
+  } catch {
+    return false;
+  }
 }
 
 export async function sendVoice(
   audio: Blob,
   duration: number,
   activeTab: ListType,
+  ctx: Ctx,
 ): Promise<ParseResponse> {
   const form = new FormData();
   const ext = audio.type.includes('mp4') ? 'm4a' : audio.type.includes('ogg') ? 'ogg' : 'webm';
@@ -55,13 +72,17 @@ export async function sendVoice(
   form.append('duration', String(duration));
   form.append('items', JSON.stringify(await snapshot()));
   form.append('activeTab', activeTab);
-  return request<ParseResponse>('/api/voice', { method: 'POST', body: form });
+  return request<ParseResponse>('/api/voice', { method: 'POST', body: form }, ctx);
 }
 
-export async function sendText(text: string, activeTab: ListType): Promise<ParseResponse> {
-  return request<ParseResponse>('/api/text', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, items: await snapshot(), activeTab }),
-  });
+export async function sendText(text: string, activeTab: ListType, ctx: Ctx): Promise<ParseResponse> {
+  return request<ParseResponse>(
+    '/api/text',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, items: await snapshot(), activeTab }),
+    },
+    ctx,
+  );
 }

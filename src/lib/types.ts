@@ -1,5 +1,9 @@
 export type ListType = 'todo' | 'shopping';
 
+export type Lang = 'ru' | 'en';
+
+export type AppMode = 'owner' | 'demo';
+
 export interface Item {
   id: string; // uuid
   list: ListType;
@@ -27,15 +31,27 @@ export interface ParseResponse {
   message?: string;
 }
 
-export interface ApiError {
-  error: string;
-}
-
 export const LIST_TYPES: readonly ListType[] = ['todo', 'shopping'];
 
-export const LIMITS = {
-  maxAudioSeconds: 60,
-  maxAudioBytes: 5 * 1024 * 1024,
-  maxTextChars: 1000,
-  maxItems: 500,
-} as const;
+export interface Limits {
+  maxAudioSeconds: number;
+  maxAudioBytes: number;
+  maxTextChars: number;
+  maxItems: number;
+}
+
+export const LIMITS: Record<AppMode, Limits> = {
+  owner: {
+    maxAudioSeconds: 60,
+    maxAudioBytes: 5 * 1024 * 1024,
+    maxTextChars: 1000,
+    maxItems: 500,
+  },
+  // Демо для посетителей: короче и меньше, чтобы не съедать бесплатный лимит Groq.
+  demo: {
+    maxAudioSeconds: 20,
+    maxAudioBytes: 1024 * 1024,
+    maxTextChars: 200,
+    maxItems: 60,
+  },
+};

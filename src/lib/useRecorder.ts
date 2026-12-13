@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LIMITS } from './types';
 
 export interface Recording {
   blob: Blob;
@@ -12,9 +11,9 @@ const MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;code
 
 /**
  * Запись через MediaRecorder. start() — начать, stop() — закончить.
- * Через LIMITS.maxAudioSeconds запись останавливается сама и отдаётся в onAutoStop.
+ * Через maxSeconds запись останавливается сама и отдаётся в onAutoStop.
  */
-export function useRecorder(onAutoStop: (rec: Recording) => void) {
+export function useRecorder(maxSeconds: number, onAutoStop: (rec: Recording) => void) {
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -60,10 +59,7 @@ export function useRecorder(onAutoStop: (rec: Recording) => void) {
       if (e.data.size) chunksRef.current.push(e.data);
     };
     rec.onstop = () => {
-      const duration = Math.min(
-        (Date.now() - startedAtRef.current) / 1000,
-        LIMITS.maxAudioSeconds,
-      );
+      const duration = Math.min((Date.now() - startedAtRef.current) / 1000, maxSeconds);
       const blob = new Blob(chunksRef.current, { type: rec.mimeType || mimeType || 'audio/webm' });
       cleanup();
       const result = blob.size ? { blob, duration } : null;
@@ -80,9 +76,9 @@ export function useRecorder(onAutoStop: (rec: Recording) => void) {
     timerRef.current = setInterval(() => {
       const s = (Date.now() - startedAtRef.current) / 1000;
       setElapsed(Math.floor(s));
-      if (s >= LIMITS.maxAudioSeconds && rec.state === 'recording') rec.stop();
+      if (s >= maxSeconds && rec.state === 'recording') rec.stop();
     }, 250);
-  }, [cleanup]);
+  }, [cleanup, maxSeconds]);
 
   useEffect(() => cleanup, [cleanup]);
 
