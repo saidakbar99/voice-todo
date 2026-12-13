@@ -20,6 +20,7 @@ Open the **Shopping** tab, press the mic and say whatever comes to mind: *"milk,
 
 - **Free-form voice commands.** Several things in one sentence get split into separate items, and filler words are dropped.
 - **New items go to the tab you're on.** On To-do, "buy milk" becomes the task *Buy milk*; on Shopping, it becomes *Milk*. Existing items in either list can still be checked off or removed by voice.
+- **Merge, split and rename items by voice:** "merge the first two", "split it into two", "rename the bread to rye bread".
 - **Understands references to existing items:** "got the milk", "bread's done", "the second one is done", "remove the eggs", "clear bought items". Grammatical cases and synonyms are matched loosely.
 - **Quantities and details go into a note:** "milk, 2 liters" becomes **Milk** with the note *2 liters*.
 - **No duplicates, no guessing.** If the app isn't sure what you meant, it says so instead of making up a change.
