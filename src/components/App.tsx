@@ -6,6 +6,7 @@ import { ApiError, sendText, sendVoice } from '@/lib/api';
 import {
   applyActions,
   db,
+  requestPersistentStorage,
   revert,
   seedIfEmpty,
   sortItems,
@@ -79,6 +80,7 @@ export function App() {
     const m = getMode();
     setMode(m);
     if (m === 'demo') seedIfEmpty(dicts[detected].demoSeed);
+    if (m === 'owner') requestPersistentStorage();
     if (params.has('demo')) window.history.replaceState(null, '', '/');
     const saved = localStorage.getItem('active-tab');
     if (saved === 'todo' || saved === 'shopping') setTab(saved);
@@ -217,7 +219,18 @@ export function App() {
   };
 
   if (mode === undefined) return <div className="min-h-dvh" />;
-  if (mode === null) return <SecretGate lang={lang} t={t} onDone={() => setMode('owner')} />;
+  if (mode === null) {
+    return (
+      <SecretGate
+        lang={lang}
+        t={t}
+        onDone={() => {
+          setMode('owner');
+          requestPersistentStorage();
+        }}
+      />
+    );
+  }
 
   const all = items ?? [];
   const visible = sortItems(all.filter((i) => i.list === tab));

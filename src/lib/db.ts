@@ -152,3 +152,17 @@ export async function seedIfEmpty(seed: { list: ListType; text: string; note?: s
     })),
   );
 }
+
+/**
+ * Просит браузер не удалять базу при нехватке места.
+ * Chrome решает сам, без диалога; установленному PWA обычно разрешает.
+ */
+export async function requestPersistentStorage(): Promise<boolean> {
+  try {
+    if (!navigator.storage?.persist) return false;
+    if (await navigator.storage.persisted()) return true;
+    return await navigator.storage.persist();
+  } catch {
+    return false;
+  }
+}
