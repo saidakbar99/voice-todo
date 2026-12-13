@@ -6,7 +6,7 @@
 
 Press the mic and say whatever comes to mind: *"buy milk, two loaves of bread, and I need to call the bank"*. The app transcribes your speech, works out what you meant, and updates the lists itself: milk and bread go to **Shopping**, "Call the bank" goes to **To-do**. Later you say *"got the milk"* or *"the first one is done"* and the right items get checked off.
 
-**▶ Live demo:** https://YOUR-APP.vercel.app/?demo. No sign-up; your lists stay in your browser.
+**▶ Live demo:** https://voice-todo-dbls.vercel.app/?demo. No sign-up; your lists stay in your browser.
 
 <p align="center">
   <img src="docs/shopping.png" width="260" alt="Shopping list with items and a microphone button" />
