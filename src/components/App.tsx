@@ -218,7 +218,7 @@ export function App() {
     setToast(null);
   };
 
-  if (mode === undefined) return <div className="min-h-dvh" />;
+  if (mode === undefined) return <Skeleton />;
   if (mode === null) {
     return (
       <SecretGate
@@ -431,6 +431,31 @@ export function App() {
                 ? `${fmtTime(recorder.elapsed)} / ${fmtTime(limits.maxAudioSeconds)}`
                 : t.micHint}
           </p>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+/** Каркас без текста: попадает в статический HTML и рисуется до загрузки JS. */
+function Skeleton() {
+  return (
+    <div className="mx-auto flex h-dvh max-w-xl flex-col" aria-hidden>
+      <header className="pt-safe shrink-0 border-b border-line">
+        <div className="flex gap-1 p-2">
+          <div className="h-12 flex-1 rounded-xl" />
+          <div className="h-12 flex-1 rounded-xl bg-surface" />
+        </div>
+      </header>
+      <main className="min-h-0 flex-1" />
+      <footer className="pb-safe shrink-0 border-t border-line">
+        <div className="flex items-center gap-2 px-3 pt-3">
+          <div className="h-11 flex-1 rounded-xl border border-line bg-surface" />
+          <div className="size-11 rounded-xl bg-surface" />
+        </div>
+        <div className="flex flex-col items-center pb-4 pt-3">
+          <div className="size-20 rounded-full bg-accent" />
+          <div className="mt-2 h-5" />
         </div>
       </footer>
     </div>

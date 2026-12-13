@@ -1,6 +1,7 @@
-// Service worker: оффлайн-просмотр списка.
-// Страница — network-first с откатом на кэш, статика Next — cache-first, /api/* не кэшируется.
-const VERSION = 'v1';
+// Service worker: быстрый запуск и оффлайн-просмотр списка.
+// Страница сразу отдаётся из кэша, свежая версия грузится в фоне и будет показана при следующем запуске.
+// Статика Next — cache-first, /api/* не кэшируется.
+const VERSION = 'v2';
 const CACHE = `voice-todo-${VERSION}`;
 const PRECACHE = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
@@ -22,17 +23,21 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-async function networkFirst(request, fallbackUrl) {
+/** Приложение одностраничное: любая навигация отдаёт закэшированную «/», не дожидаясь сети. */
+async function appShell(event) {
   const cache = await caches.open(CACHE);
-  try {
-    const response = await fetch(request);
-    if (response.ok) cache.put(fallbackUrl ?? request, response.clone());
+  const cached = await cache.match('/');
+  const network = fetch(event.request).then((response) => {
+    if (response.ok && response.type === 'basic' && !response.redirected) {
+      cache.put('/', response.clone());
+    }
     return response;
-  } catch (err) {
-    const cached = (await cache.match(fallbackUrl ?? request)) ?? (await cache.match('/'));
-    if (cached) return cached;
-    throw err;
+  });
+  if (cached) {
+    event.waitUntil(network.catch(() => {}));
+    return cached;
   }
+  return network;
 }
 
 async function cacheFirst(request) {
@@ -64,7 +69,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) return;
 
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(request, '/'));
+    event.respondWith(appShell(event));
     return;
   }
   if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/')) {
